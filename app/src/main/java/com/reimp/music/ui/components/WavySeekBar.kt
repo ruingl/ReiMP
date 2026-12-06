@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -26,9 +27,8 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * Material 3 Expressive wavy playback seekbar:
- * animates a continuous sine wave on the elapsed portion while playing,
- * and flattens with MaterialTheme.motionScheme.defaultEffectsSpec() when paused.
+ * PixelPlayer-inspired thick expressive wavy seekbar:
+ * bold animated sine wave on elapsed progress, clean circular thumb, flat translucent remainder.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -37,9 +37,9 @@ fun WavySeekBar(
     isPlaying: Boolean,
     onSeekFraction: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    activeColor: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f),
 ) {
-    val activeColor = MaterialTheme.colorScheme.primary
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val clamped = progress.coerceIn(0f, 1f)
 
     val waveAmplitude by animateFloatAsState(
@@ -52,7 +52,7 @@ fun WavySeekBar(
         initialValue = 0f,
         targetValue = (2f * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            animation = tween(durationMillis = 1300, easing = LinearEasing),
         ),
         label = "phase",
     )
@@ -60,7 +60,7 @@ fun WavySeekBar(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(36.dp)
+            .height(34.dp)
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     val frac = (offset.x / size.width).coerceIn(0f, 1f)
@@ -76,28 +76,32 @@ fun WavySeekBar(
             },
     ) {
         val midY = size.height / 2f
-        val activeEndX = size.width * clamped
-        val strokePx = 4.dp.toPx()
+        val thumbRadius = 7.dp.toPx()
+        val usableWidth = (size.width - thumbRadius * 2f).coerceAtLeast(1f)
+        val activeEndX = thumbRadius + usableWidth * clamped
+        val strokePx = 4.5.dp.toPx()
 
-        if (activeEndX < size.width) {
+        // Remaining flat track
+        if (activeEndX < size.width - thumbRadius) {
             drawLine(
                 color = trackColor,
                 start = Offset(activeEndX, midY),
-                end = Offset(size.width, midY),
+                end = Offset(size.width - thumbRadius, midY),
                 strokeWidth = strokePx,
                 cap = StrokeCap.Round,
             )
         }
 
-        if (activeEndX > 0f) {
+        // Elapsed wavy path
+        if (activeEndX > thumbRadius) {
             val path = Path()
-            val amp = 4.5.dp.toPx() * waveAmplitude
-            val wavelength = 28.dp.toPx()
-            val step = 3f
-            var x = 0f
-            path.moveTo(0f, midY + amp * sin(phase))
+            val amp = 4.6.dp.toPx() * waveAmplitude
+            val wavelength = 30.dp.toPx()
+            val step = 2.5f
+            var x = thumbRadius
+            path.moveTo(x, midY + amp * sin(((x - thumbRadius) / wavelength) * (2f * PI.toFloat()) + phase))
             while (x <= activeEndX) {
-                val y = midY + amp * sin((x / wavelength) * (2f * PI.toFloat()) + phase)
+                val y = midY + amp * sin(((x - thumbRadius) / wavelength) * (2f * PI.toFloat()) + phase)
                 path.lineTo(x, y)
                 x += step
             }
@@ -108,9 +112,10 @@ fun WavySeekBar(
             )
         }
 
+        // Crisp circular thumb
         drawCircle(
             color = activeColor,
-            radius = 7.dp.toPx(),
+            radius = thumbRadius,
             center = Offset(activeEndX, midY),
         )
     }
