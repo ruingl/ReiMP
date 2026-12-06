@@ -8,7 +8,7 @@ plugins {
 
 android {
     namespace = "com.reimp.music"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.reimp.music"
