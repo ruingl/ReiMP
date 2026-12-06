@@ -1,10 +1,21 @@
 package com.reimp.music.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +70,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,6 +87,7 @@ import com.reimp.music.model.Track
 import com.reimp.music.ui.components.ArtworkBox
 import com.reimp.music.ui.components.DownloadSplitButton
 import com.reimp.music.ui.components.WavySeekBar
+import com.reimp.music.ui.components.bouncyClickable
 import com.reimp.music.ui.theme.LocalPlayerColors
 import com.reimp.music.ui.theme.ReiMPTheme
 
@@ -131,22 +146,42 @@ fun NowPlayingSheet(
     val safeDuration = durationMs.coerceAtLeast(1L)
     val progress = (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
 
-    // Spring-physics shape morphing Play/Pause control (PixelPlayer squircle <-> circle)
+    // Spring-physics shape morphing Play/Pause control + breathing artwork scale
     val playCorner by animateDpAsState(
         targetValue = if (isPlaying) 26.dp else 44.dp,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "playCornerMorph",
+    )
+    val artScale by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0.93f,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "artBreathingScale",
     )
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(pColors.surface)
+            .pointerInput(currentView) {
+                if (currentView == FullPlayerView.PLAYER) {
+                    var totalDrag = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { totalDrag = 0f },
+                        onVerticalDrag = { _, dragAmount -> totalDrag += dragAmount },
+                        onDragEnd = {
+                            if (totalDrag > 160f) onDismiss()
+                        },
+                    )
+                }
+            }
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
         AnimatedContent(
             targetState = currentView,
+            transitionSpec = {
+                (fadeIn() + scaleIn(initialScale = 0.97f)).togetherWith(fadeOut() + scaleOut(targetScale = 0.97f))
+            },
             label = "fullPlayerView",
         ) { view ->
             when (view) {
@@ -243,26 +278,38 @@ fun NowPlayingSheet(
 
                         Spacer(Modifier.height(10.dp))
 
-                        // Iconic Centered Squircle Album Artwork
-                        Surface(
-                            shape = RoundedCornerShape(30.dp),
-                            shadowElevation = 18.dp,
-                            color = pColors.dockContainer,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp)
-                                .aspectRatio(1f),
-                        ) {
-                            ArtworkBox(
-                                url = track.artworkUrl,
-                                contentDescription = track.title,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                        // Iconic Centered Squircle Album Artwork with breathing scale & track-change animation
+                        AnimatedContent(
+                            targetState = track.artworkUrl,
+                            transitionSpec = {
+                                (fadeIn() + scaleIn(initialScale = 0.92f)).togetherWith(fadeOut() + scaleOut(targetScale = 0.96f))
+                            },
+                            label = "heroArtTransition",
+                        ) { artUrl ->
+                            Surface(
+                                shape = RoundedCornerShape(30.dp),
+                                shadowElevation = 18.dp,
+                                color = pColors.dockContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp)
+                                    .aspectRatio(1f)
+                                    .graphicsLayer {
+                                        scaleX = artScale
+                                        scaleY = artScale
+                                    },
+                            ) {
+                                ArtworkBox(
+                                    url = artUrl,
+                                    contentDescription = track.title,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
                         }
 
                         Spacer(Modifier.height(26.dp))
 
-                        // Centered Crisp Title + Muted Artist (PixelPlayer Style)
+                        // Centered Crisp Marquee Title + Muted Artist (PixelPlayer Style)
                         Text(
                             text = track.title,
                             style = MaterialTheme.typography.headlineSmall,
@@ -270,8 +317,9 @@ fun NowPlayingSheet(
                             color = pColors.onSurface,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .basicMarquee(),
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -309,13 +357,12 @@ fun NowPlayingSheet(
 
                         Spacer(Modifier.height(22.dp))
 
-                        // Iconic 3-Piece Sculptural Transport Row (PixelPlayer pixel2.jpg)
+                        // Iconic 3-Piece Sculptural Transport Row with Expressive Spring Squish
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            // Large Circular Previous Button
                             Surface(
                                 shape = CircleShape,
                                 color = pColors.controlContainer,
@@ -323,14 +370,13 @@ fun NowPlayingSheet(
                                 modifier = Modifier
                                     .size(76.dp)
                                     .clip(CircleShape)
-                                    .clickable(onClick = onPrevious),
+                                    .bouncyClickable(pressedScale = 0.88f, onClick = onPrevious),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(30.dp))
                                 }
                             }
 
-                            // Giant Pastel Morphing Play/Pause Squircle
                             Surface(
                                 shape = RoundedCornerShape(playCorner),
                                 color = pColors.accent,
@@ -338,7 +384,7 @@ fun NowPlayingSheet(
                                 modifier = Modifier
                                     .size(86.dp)
                                     .clip(RoundedCornerShape(playCorner))
-                                    .clickable(onClick = onTogglePlayPause),
+                                    .bouncyClickable(pressedScale = 0.90f, onClick = onTogglePlayPause),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     if (isBuffering) {
@@ -356,7 +402,6 @@ fun NowPlayingSheet(
                                 }
                             }
 
-                            // Large Circular Next Button
                             Surface(
                                 shape = CircleShape,
                                 color = pColors.controlContainer,
@@ -364,7 +409,7 @@ fun NowPlayingSheet(
                                 modifier = Modifier
                                     .size(76.dp)
                                     .clip(CircleShape)
-                                    .clickable(onClick = onNext),
+                                    .bouncyClickable(pressedScale = 0.88f, onClick = onNext),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(Icons.Rounded.SkipNext, contentDescription = "Next", modifier = Modifier.size(30.dp))
@@ -374,8 +419,12 @@ fun NowPlayingSheet(
 
                         Spacer(Modifier.weight(1f))
 
-                        // Optional Expandable SplitButton Download Drawer (Mornye api.zarz.moe / YTM)
-                        if (showDownloadBar) {
+                        // Smoothly Expandable SplitButton Download Drawer (Mornye api.zarz.moe / YTM)
+                        AnimatedVisibility(
+                            visible = showDownloadBar,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                        ) {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
@@ -481,6 +530,7 @@ fun NowPlayingSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DockTile(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -491,17 +541,41 @@ private fun DockTile(
     modifier: Modifier = Modifier,
 ) {
     val pColors = LocalPlayerColors.current
+    val bg by animateColorAsState(
+        targetValue = if (active) pColors.accent else pColors.controlContainer.copy(alpha = 0.45f),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "dockBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (active) pColors.onAccent else pColors.onSurface,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "dockFg",
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (active) 1.12f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "dockIconScale",
+    )
     Surface(
         shape = shape,
-        color = if (active) pColors.accent else pColors.controlContainer.copy(alpha = 0.45f),
-        contentColor = if (active) pColors.onAccent else pColors.onSurface,
+        color = bg,
+        contentColor = fg,
         modifier = modifier
             .height(50.dp)
             .clip(shape)
-            .clickable(onClick = onClick),
+            .bouncyClickable(pressedScale = 0.90f, onClick = onClick),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(22.dp))
+            Icon(
+                icon,
+                contentDescription = contentDescription,
+                modifier = Modifier
+                    .size(22.dp)
+                    .graphicsLayer {
+                        scaleX = iconScale
+                        scaleY = iconScale
+                    },
+            )
         }
     }
 }
@@ -623,10 +697,15 @@ private fun PixelLyricsView(
                             targetValue = when {
                                 !syncedMode || !lyrics.synced -> pColors.onSurface.copy(alpha = 0.90f)
                                 isActive -> pColors.onSurface
-                                else -> pColors.onSurfaceMuted.copy(alpha = 0.48f)
+                                else -> pColors.onSurfaceMuted.copy(alpha = 0.44f)
                             },
                             animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                             label = "pixelLyricColor",
+                        )
+                        val lineScale by animateFloatAsState(
+                            targetValue = if (isActive && syncedMode && lyrics.synced) 1.04f else 0.97f,
+                            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                            label = "pixelLyricScale",
                         )
 
                         Text(
@@ -637,9 +716,14 @@ private fun PixelLyricsView(
                             color = color,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .graphicsLayer {
+                                    scaleX = lineScale
+                                    scaleY = lineScale
+                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                }
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable(enabled = lyrics.synced) { onSeekTo(line.timeMs) }
-                                .padding(vertical = 2.dp),
+                                .padding(vertical = 3.dp),
                         )
                     }
                 }
@@ -654,15 +738,20 @@ private fun PixelLyricsView(
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp, vertical = 14.dp),
         ) {
+            val lyricsPlayCorner by animateDpAsState(
+                targetValue = if (isPlaying) 24.dp else 38.dp,
+                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                label = "lyricsPlayCorner",
+            )
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(lyricsPlayCorner),
                 color = pColors.tertiaryAccent,
                 contentColor = pColors.onTertiaryAccent,
                 shadowElevation = 10.dp,
                 modifier = Modifier
                     .size(76.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .clickable(onClick = onTogglePlayPause),
+                    .clip(RoundedCornerShape(lyricsPlayCorner))
+                    .bouncyClickable(pressedScale = 0.90f, onClick = onTogglePlayPause),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (isBuffering) {
@@ -706,6 +795,7 @@ private fun PixelLyricsView(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LyricsModePill(
     label: String,
@@ -714,14 +804,24 @@ private fun LyricsModePill(
     modifier: Modifier = Modifier,
 ) {
     val pColors = LocalPlayerColors.current
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) pColors.accent else pColors.controlContainer.copy(alpha = 0.72f),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "lyricsPillBg",
+    )
+    val fgColor by animateColorAsState(
+        targetValue = if (selected) pColors.onAccent else pColors.onSurface,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "lyricsPillFg",
+    )
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = if (selected) pColors.accent else pColors.controlContainer.copy(alpha = 0.72f),
-        contentColor = if (selected) pColors.onAccent else pColors.onSurface,
+        color = bgColor,
+        contentColor = fgColor,
         modifier = modifier
             .height(48.dp)
             .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick),
+            .bouncyClickable(pressedScale = 0.94f, onClick = onClick),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -792,7 +892,7 @@ private fun PixelQueueView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
-                        .clickable { onPlayTrack(item) },
+                        .bouncyClickable(pressedScale = 0.97f) { onPlayTrack(item) },
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

@@ -8,10 +8,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,12 +60,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.reimp.music.data.download.ZarzVerifier
 import com.reimp.music.model.DownloadSource
 import com.reimp.music.model.DownloadState
 import com.reimp.music.model.LibraryTab
@@ -68,9 +78,11 @@ import com.reimp.music.model.SearchFilter
 import com.reimp.music.model.Track
 import com.reimp.music.ui.ReiMPUiState
 import com.reimp.music.ui.ReiMPViewModel
-import com.reimp.music.ui.components.ArtworkBox
 import com.reimp.music.ui.components.PlaylistPickerDialog
+import com.reimp.music.ui.components.SpinningDiscArtwork
 import com.reimp.music.ui.components.TrackOptionsSheet
+import com.reimp.music.ui.components.ZarzVerificationDialog
+import com.reimp.music.ui.components.bouncyClickable
 import com.reimp.music.ui.screens.HomeScreen
 import com.reimp.music.ui.screens.LibraryScreen
 import com.reimp.music.ui.screens.NowPlayingSheet
@@ -92,6 +104,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ReiMPRoute(vm: ReiMPViewModel) {
     val state by vm.uiState.collectAsState()
+    val pendingZarzChallenge by ZarzVerifier.pendingChallengeUrl.collectAsState()
 
     val audioPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -150,6 +163,14 @@ private fun ReiMPRoute(vm: ReiMPViewModel) {
             },
             onClearPlaybackError = vm::clearPlaybackError,
         )
+
+        pendingZarzChallenge?.let { challengeUrl ->
+            ZarzVerificationDialog(
+                challengeUrl = challengeUrl,
+                onGrantReceived = { grant -> ZarzVerifier.deliver(grant) },
+                onDismiss = { ZarzVerifier.deliver(null) },
+            )
+        }
     }
 }
 
@@ -199,75 +220,85 @@ fun ReiMPShell(
         modifier = modifier.fillMaxSize(),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Active Full-Bleed Screen
-            when (state.activeTab) {
-                NavTab.HOME -> HomeScreen(
-                    shelves = state.homeShelves,
-                    recentTracks = state.recentTracks,
-                    offlineTracks = state.offlineTracks,
-                    offlineIds = state.offlineIds,
-                    isLoading = state.isLoadingHome,
-                    errorMessage = state.homeError,
-                    downloadSource = state.downloadSource,
-                    mornyeApiUrl = state.mornyeApiUrl,
-                    onSelectDownloadSource = onSelectDownloadSource,
-                    onMornyeApiUrlChange = onMornyeApiUrlChange,
-                    onResetMornyeApiUrl = onResetMornyeApiUrl,
-                    onPlayTrack = onPlayTrack,
-                    onTrackMoreClick = { optionsSheetTrack = it },
-                    onOpenOfflineLibrary = {
-                        onSelectLibraryTab(LibraryTab.DOWNLOADS)
-                        onSelectTab(NavTab.LIBRARY)
-                    },
-                    onRetry = onRetryHome,
-                )
+            // Smoothly Animated Tab Content
+            AnimatedContent(
+                targetState = state.activeTab,
+                transitionSpec = {
+                    (fadeIn() + slideInVertically { it / 28 }).togetherWith(fadeOut())
+                },
+                label = "mainTabContent",
+            ) { tab ->
+                when (tab) {
+                    NavTab.HOME -> HomeScreen(
+                        shelves = state.homeShelves,
+                        recentTracks = state.recentTracks,
+                        offlineTracks = state.offlineTracks,
+                        offlineIds = state.offlineIds,
+                        isLoading = state.isLoadingHome,
+                        errorMessage = state.homeError,
+                        downloadSource = state.downloadSource,
+                        mornyeApiUrl = state.mornyeApiUrl,
+                        onSelectDownloadSource = onSelectDownloadSource,
+                        onMornyeApiUrlChange = onMornyeApiUrlChange,
+                        onResetMornyeApiUrl = onResetMornyeApiUrl,
+                        onPlayTrack = onPlayTrack,
+                        onTrackMoreClick = { optionsSheetTrack = it },
+                        onOpenOfflineLibrary = {
+                            onSelectLibraryTab(LibraryTab.DOWNLOADS)
+                            onSelectTab(NavTab.LIBRARY)
+                        },
+                        onRetry = onRetryHome,
+                    )
 
-                NavTab.SEARCH -> SearchScreen(
-                    query = state.searchQuery,
-                    activeFilter = state.searchFilter,
-                    suggestions = state.searchSuggestions,
-                    searchHistory = state.searchHistory,
-                    results = state.searchResults,
-                    isSearching = state.isSearching,
-                    browseTitle = state.browseTitle,
-                    browseTracks = state.browseTracks,
-                    isLoadingBrowse = state.isLoadingBrowse,
-                    currentTrackId = state.currentTrack?.id,
-                    offlineIds = state.offlineIds,
-                    downloadSource = state.downloadSource,
-                    mornyeApiUrl = state.mornyeApiUrl,
-                    onSelectDownloadSource = onSelectDownloadSource,
-                    onMornyeApiUrlChange = onMornyeApiUrlChange,
-                    onResetMornyeApiUrl = onResetMornyeApiUrl,
-                    onQueryChange = onSearchQueryChange,
-                    onSearchSubmit = onSearchSubmit,
-                    onFilterSelect = onSearchFilterSelect,
-                    onClearHistory = onClearSearchHistory,
-                    onOpenAlbum = onOpenAlbum,
-                    onOpenArtist = onOpenArtist,
-                    onCloseBrowse = onCloseBrowse,
-                    onPlayTrack = onPlayTrack,
-                    onTrackMoreClick = { optionsSheetTrack = it },
-                )
+                    NavTab.SEARCH -> SearchScreen(
+                        query = state.searchQuery,
+                        activeFilter = state.searchFilter,
+                        suggestions = state.searchSuggestions,
+                        searchHistory = state.searchHistory,
+                        results = state.searchResults,
+                        isSearching = state.isSearching,
+                        browseTitle = state.browseTitle,
+                        browseTracks = state.browseTracks,
+                        isLoadingBrowse = state.isLoadingBrowse,
+                        currentTrackId = state.currentTrack?.id,
+                        isPlaying = state.isPlaying,
+                        offlineIds = state.offlineIds,
+                        downloadSource = state.downloadSource,
+                        mornyeApiUrl = state.mornyeApiUrl,
+                        onSelectDownloadSource = onSelectDownloadSource,
+                        onMornyeApiUrlChange = onMornyeApiUrlChange,
+                        onResetMornyeApiUrl = onResetMornyeApiUrl,
+                        onQueryChange = onSearchQueryChange,
+                        onSearchSubmit = onSearchSubmit,
+                        onFilterSelect = onSearchFilterSelect,
+                        onClearHistory = onClearSearchHistory,
+                        onOpenAlbum = onOpenAlbum,
+                        onOpenArtist = onOpenArtist,
+                        onCloseBrowse = onCloseBrowse,
+                        onPlayTrack = onPlayTrack,
+                        onTrackMoreClick = { optionsSheetTrack = it },
+                    )
 
-                NavTab.LIBRARY -> LibraryScreen(
-                    activeTab = state.activeLibraryTab,
-                    offlineTracks = state.offlineTracks,
-                    isScanningOffline = state.isScanningOffline,
-                    favorites = state.favorites,
-                    playlists = state.playlists,
-                    recentTracks = state.recentTracks,
-                    currentTrackId = state.currentTrack?.id,
-                    offlineIds = state.offlineIds,
-                    onSelectTab = onSelectLibraryTab,
-                    onScanLocalMusic = onScanLocalMusic,
-                    onCreatePlaylist = { name -> onCreatePlaylist(name, null) },
-                    onDeletePlaylist = onDeletePlaylist,
-                    onRemoveFromPlaylist = onRemoveTrackFromPlaylist,
-                    onPlayTrack = onPlayTrack,
-                    onShufflePlay = onShufflePlay,
-                    onTrackMoreClick = { optionsSheetTrack = it },
-                )
+                    NavTab.LIBRARY -> LibraryScreen(
+                        activeTab = state.activeLibraryTab,
+                        offlineTracks = state.offlineTracks,
+                        isScanningOffline = state.isScanningOffline,
+                        favorites = state.favorites,
+                        playlists = state.playlists,
+                        recentTracks = state.recentTracks,
+                        currentTrackId = state.currentTrack?.id,
+                        isPlaying = state.isPlaying,
+                        offlineIds = state.offlineIds,
+                        onSelectTab = onSelectLibraryTab,
+                        onScanLocalMusic = onScanLocalMusic,
+                        onCreatePlaylist = { name -> onCreatePlaylist(name, null) },
+                        onDeletePlaylist = onDeletePlaylist,
+                        onRemoveFromPlaylist = onRemoveTrackFromPlaylist,
+                        onPlayTrack = onPlayTrack,
+                        onShufflePlay = onShufflePlay,
+                        onTrackMoreClick = { optionsSheetTrack = it },
+                    )
+                }
             }
 
             // Bottom Overlay: Feedback Snackbars + PixelPlayer Album-Tinted MiniPlayer + Rounded-Top Bottom Nav Dock
@@ -336,14 +367,16 @@ fun ReiMPShell(
                     DownloadState.Idle -> Unit
                 }
 
-                // PixelPlayer Floating Album-Art-Tinted MiniPlayer (pixel1.jpg & pixel3.jpg)
+                // PixelPlayer Floating Album-Art-Tinted MiniPlayer (swipe left/right to skip!)
                 state.currentTrack?.let { track ->
                     PixelMiniPlayer(
                         track = track,
                         isPlaying = state.isPlaying,
                         isBuffering = state.isBuffering,
+                        progress = (state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f),
                         onTogglePlayPause = onTogglePlayPause,
                         onNext = onNext,
+                        onPrevious = onPrevious,
                         onClick = { showNowPlaying = true },
                     )
                     Spacer(Modifier.height(8.dp))
@@ -437,8 +470,10 @@ private fun PixelMiniPlayer(
     track: Track,
     isPlaying: Boolean,
     isBuffering: Boolean,
+    progress: Float,
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
+    onPrevious: () -> Unit,
     onClick: () -> Unit,
 ) {
     val pColors = LocalPlayerColors.current
@@ -451,83 +486,110 @@ private fun PixelMiniPlayer(
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
             .clip(RoundedCornerShape(26.dp))
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-        ) {
-            ArtworkBox(
-                url = track.artworkThumbUrl.ifBlank { track.artworkUrl },
-                contentDescription = track.title,
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape),
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = track.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = pColors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = track.artist,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = pColors.onSurfaceMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            .pointerInput(track.id) {
+                var dragX = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { dragX = 0f },
+                    onHorizontalDrag = { _, amt -> dragX += amt },
+                    onDragEnd = {
+                        if (dragX < -90f) onNext()
+                        else if (dragX > 90f) onPrevious()
+                    },
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            Surface(
-                shape = CircleShape,
-                color = pColors.accent,
-                contentColor = pColors.onAccent,
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onTogglePlayPause),
+            .bouncyClickable(pressedScale = 0.98f, onClick = onClick),
+    ) {
+        Column {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (isBuffering) {
-                        CircularWavyProgressIndicator(color = pColors.onAccent, modifier = Modifier.size(22.dp))
-                    } else {
+                SpinningDiscArtwork(
+                    url = track.artworkThumbUrl.ifBlank { track.artworkUrl },
+                    contentDescription = track.title,
+                    isPlaying = isPlaying,
+                    modifier = Modifier.size(46.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = pColors.onSurface,
+                        maxLines = 1,
+                        modifier = Modifier.basicMarquee(),
+                    )
+                    Text(
+                        text = track.artist,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = pColors.onSurfaceMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = pColors.accent,
+                    contentColor = pColors.onAccent,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .bouncyClickable(pressedScale = 0.88f, onClick = onTogglePlayPause),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (isBuffering) {
+                            CircularWavyProgressIndicator(color = pColors.onAccent, modifier = Modifier.size(22.dp))
+                        } else {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = "Play or Pause",
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = pColors.controlContainer,
+                    contentColor = pColors.onSurface,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .bouncyClickable(pressedScale = 0.88f, onClick = onNext),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = "Play or Pause",
-                            modifier = Modifier.size(24.dp),
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = "Next",
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
             }
-            Spacer(Modifier.width(8.dp))
-            Surface(
-                shape = CircleShape,
-                color = pColors.controlContainer,
-                contentColor = pColors.onSurface,
+            // Subtle progress hairline along bottom edge of MiniPlayer
+            Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onNext),
+                    .fillMaxWidth()
+                    .height(2.5.dp)
+                    .background(pColors.onSurface.copy(alpha = 0.12f)),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Next",
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                        .height(2.5.dp)
+                        .background(pColors.accent),
+                )
             }
         }
     }
 }
 
 /**
- * PixelPlayer-style full-width rounded-top dark navigation dock.
+ * PixelPlayer-style full-width rounded-top dark navigation dock with expressive spring pill indicator.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PixelBottomNavDock(
     activeTab: NavTab,
@@ -554,23 +616,38 @@ private fun PixelBottomNavDock(
                     NavTab.SEARCH -> Icons.Rounded.Search
                     NavTab.LIBRARY -> Icons.Rounded.LibraryMusic
                 }
+                val pillWidth by animateDpAsState(
+                    targetValue = if (selected) 60.dp else 32.dp,
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    label = "navPillW",
+                )
+                val pillBg by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                    label = "navPillBg",
+                )
+                val tint by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                    label = "navTint",
+                )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .clip(RoundedCornerShape(18.dp))
-                        .clickable { onSelectTab(tab) }
+                        .bouncyClickable(pressedScale = 0.92f) { onSelectTab(tab) }
                         .padding(horizontal = 20.dp, vertical = 4.dp),
                 ) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                        modifier = Modifier.size(width = 60.dp, height = 32.dp),
+                        color = pillBg,
+                        modifier = Modifier.size(width = pillWidth, height = 32.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = tab.label,
-                                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = tint,
                                 modifier = Modifier.size(22.dp),
                             )
                         }
@@ -580,7 +657,7 @@ private fun PixelBottomNavDock(
                         text = tab.label,
                         fontSize = 12.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = tint,
                     )
                 }
             }

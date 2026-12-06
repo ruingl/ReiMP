@@ -1,5 +1,6 @@
 package com.reimp.music.ui.screens
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +67,7 @@ import com.reimp.music.model.Track
 import com.reimp.music.ui.components.ArtworkBox
 import com.reimp.music.ui.components.DownloadSourceDropdown
 import com.reimp.music.ui.components.TrackRowItem
+import com.reimp.music.ui.components.bouncyClickable
 import com.reimp.music.ui.theme.ReiMPTheme
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
@@ -80,6 +83,7 @@ fun SearchScreen(
     browseTracks: List<Track>,
     isLoadingBrowse: Boolean,
     currentTrackId: String?,
+    isPlaying: Boolean,
     offlineIds: Set<String>,
     downloadSource: DownloadSource,
     mornyeApiUrl: String,
@@ -132,7 +136,7 @@ fun SearchScreen(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(CircleShape)
-                            .clickable(onClick = onCloseBrowse),
+                            .bouncyClickable(pressedScale = 0.90f, onClick = onCloseBrowse),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
@@ -154,7 +158,9 @@ fun SearchScreen(
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .clickable { onPlayTrack(browseTracks.first(), browseTracks) },
+                            .bouncyClickable(pressedScale = 0.94f) {
+                                onPlayTrack(browseTracks.first(), browseTracks)
+                            },
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -188,6 +194,7 @@ fun SearchScreen(
                             TrackRowItem(
                                 track = track,
                                 isCurrent = track.id == currentTrackId,
+                                isPlaying = isPlaying,
                                 isOffline = track.id in offlineIds,
                                 onPlay = { onPlayTrack(track, browseTracks) },
                                 onMoreClick = { onTrackMoreClick(track) },
@@ -275,21 +282,31 @@ fun SearchScreen(
         ) {
             items(SearchFilter.entries, key = { it.name }) { filter ->
                 val selected = filter == activeFilter
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (selected) {
+                val containerColor by animateColorAsState(
+                    targetValue = if (selected) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerLowest
                     },
-                    contentColor = if (selected) {
+                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                    label = "searchFilterBg",
+                )
+                val contentColor by animateColorAsState(
+                    targetValue = if (selected) {
                         MaterialTheme.colorScheme.onPrimary
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     },
+                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                    label = "searchFilterFg",
+                )
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = containerColor,
+                    contentColor = contentColor,
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .clickable {
+                        .bouncyClickable(pressedScale = 0.93f) {
                             focusManager.clearFocus()
                             onFilterSelect(filter)
                         },
@@ -433,7 +450,7 @@ fun SearchScreen(
                                                     modifier = Modifier
                                                         .width(100.dp)
                                                         .clip(RoundedCornerShape(18.dp))
-                                                        .clickable { onOpenArtist(artist) }
+                                                        .bouncyClickable(pressedScale = 0.94f) { onOpenArtist(artist) }
                                                         .padding(vertical = 4.dp),
                                                 ) {
                                                     ArtworkBox(
@@ -468,7 +485,7 @@ fun SearchScreen(
                                                     modifier = Modifier
                                                         .width(138.dp)
                                                         .clip(RoundedCornerShape(20.dp))
-                                                        .clickable { onOpenAlbum(album) },
+                                                        .bouncyClickable(pressedScale = 0.95f) { onOpenAlbum(album) },
                                                 ) {
                                                     ArtworkBox(
                                                         url = album.artworkUrl,
@@ -506,6 +523,7 @@ fun SearchScreen(
                                     TrackRowItem(
                                         track = track,
                                         isCurrent = track.id == currentTrackId,
+                                        isPlaying = isPlaying,
                                         isOffline = track.id in offlineIds,
                                         onPlay = { onPlayTrack(track, results.tracks) },
                                         onMoreClick = { onTrackMoreClick(track) },
@@ -539,6 +557,7 @@ private fun SearchScreenPreview() {
             browseTracks = emptyList(),
             isLoadingBrowse = false,
             currentTrackId = "1",
+            isPlaying = true,
             offlineIds = emptySet(),
             downloadSource = DownloadSource.MORNYE,
             mornyeApiUrl = MusicDownloader.DEFAULT_MORNYE_API_URL,

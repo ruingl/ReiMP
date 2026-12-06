@@ -26,8 +26,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.unit.dp
@@ -38,14 +42,92 @@ import androidx.palette.graphics.Palette
 import coil.ImageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
+import com.reimp.music.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * PixelPlayer-style dedicated saturated monochrome palette for the MiniPlayer,
- * Full Now Playing screen, and Full-Screen Lyrics overlay — keeping the rest
- * of the app chrome calm, high-contrast Material You dark.
+ * Bundled Google Sans Flex variable font configured with rounded (`ROND = 100`) axis,
+ * matching PixelPlayer's signature Google Sans Rounded aesthetic cleanly offline.
  */
+@OptIn(ExperimentalTextApi::class)
+val GoogleSansFlexRounded = FontFamily(
+    Font(
+        resId = R.font.google_sans_flex,
+        weight = FontWeight.Light,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(FontWeight.Light.weight),
+            FontVariation.Setting("ROND", 100f),
+        ),
+    ),
+    Font(
+        resId = R.font.google_sans_flex,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(FontWeight.Normal.weight),
+            FontVariation.Setting("ROND", 100f),
+        ),
+    ),
+    Font(
+        resId = R.font.google_sans_flex,
+        weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(FontWeight.Medium.weight),
+            FontVariation.Setting("ROND", 100f),
+        ),
+    ),
+    Font(
+        resId = R.font.google_sans_flex,
+        weight = FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(FontWeight.SemiBold.weight),
+            FontVariation.Setting("ROND", 100f),
+        ),
+    ),
+    Font(
+        resId = R.font.google_sans_flex,
+        weight = FontWeight.Bold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(FontWeight.Bold.weight),
+            FontVariation.Setting("ROND", 100f),
+        ),
+    ),
+    Font(
+        resId = R.font.google_sans_flex,
+        weight = FontWeight.ExtraBold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(FontWeight.ExtraBold.weight),
+            FontVariation.Setting("ROND", 100f),
+        ),
+    ),
+)
+
+@OptIn(ExperimentalTextApi::class)
+val GoogleSansFlexWide = FontFamily(
+    Font(
+        resId = R.font.google_sans_flex,
+        weight = FontWeight.Bold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(700),
+            FontVariation.width(125f),
+            FontVariation.Setting("ROND", 100f),
+        ),
+    ),
+)
+
+/**
+ * PixelPlayer-style wide-extended Google Sans Flex display title ("Your\nMix").
+ */
+val HeroMixTextStyle = TextStyle(
+    fontFamily = GoogleSansFlexWide,
+    fontWeight = FontWeight.Bold,
+    fontSize = 52.sp,
+    textGeometricTransform = TextGeometricTransform(scaleX = 1.24f),
+    letterSpacing = (-0.025).em,
+    lineHeight = 0.94.em,
+    platformStyle = PlatformTextStyle(includeFontPadding = false),
+)
+
 @Immutable
 data class PlayerColors(
     val surface: Color,
@@ -109,31 +191,22 @@ private val ExpressiveShapes = Shapes(
     extraLarge = RoundedCornerShape(36.dp),
 )
 
-/**
- * PixelPlayer's signature wide-extended expressive display title ("Your\nMix")
- */
-val HeroMixTextStyle = TextStyle(
-    fontWeight = FontWeight.Bold,
-    fontSize = 50.sp,
-    textGeometricTransform = TextGeometricTransform(scaleX = 1.38f),
-    letterSpacing = (-0.02).em,
-    lineHeight = 0.96.em,
-    platformStyle = PlatformTextStyle(includeFontPadding = false),
-)
-
 private val ExpressiveTypography = Typography(
-    displayLarge = TextStyle(fontSize = 44.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
-    displaySmall = TextStyle(fontSize = 36.sp, lineHeight = 42.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp),
-    headlineMedium = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
-    headlineSmall = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
-    titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold),
-    titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
-    titleSmall = TextStyle(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal),
-    bodyMedium = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal),
-    labelLarge = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp),
-    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
-    labelSmall = TextStyle(fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
+    displayLarge = TextStyle(fontFamily = GoogleSansFlexRounded, fontSize = 46.sp, lineHeight = 52.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp),
+    displayMedium = TextStyle(fontFamily = GoogleSansFlexRounded, fontSize = 38.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
+    displaySmall = TextStyle(fontFamily = GoogleSansFlexRounded, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
+    headlineLarge = TextStyle(fontFamily = GoogleSansFlexRounded, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold),
+    headlineMedium = TextStyle(fontFamily = GoogleSansFlexRounded, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold),
+    headlineSmall = TextStyle(fontFamily = GoogleSansFlexRounded, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
+    titleLarge = TextStyle(fontFamily = GoogleSansFlexRounded, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold),
+    titleMedium = TextStyle(fontFamily = GoogleSansFlexRounded, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
+    titleSmall = TextStyle(fontFamily = GoogleSansFlexRounded, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium),
+    bodyLarge = TextStyle(fontFamily = GoogleSansFlexRounded, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal),
+    bodyMedium = TextStyle(fontFamily = GoogleSansFlexRounded, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal),
+    bodySmall = TextStyle(fontFamily = GoogleSansFlexRounded, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal),
+    labelLarge = TextStyle(fontFamily = GoogleSansFlexRounded, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp),
+    labelMedium = TextStyle(fontFamily = GoogleSansFlexRounded, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+    labelSmall = TextStyle(fontFamily = GoogleSansFlexRounded, fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp),
 )
 
 private fun hslColor(h: Float, s: Float, l: Float): Color =
@@ -160,7 +233,6 @@ private suspend fun extractPlayerColorsFromArtwork(context: Context, artworkUrl:
             val hsl = FloatArray(3)
             ColorUtils.colorToHSL(seed, hsl)
             val hue = hsl[0]
-            // Rich, velvety dark tone (like PixelPlayer's burgundy/forest/indigo full player)
             val baseSat = hsl[1].coerceIn(0.32f, 0.56f)
 
             PlayerColors(
@@ -218,7 +290,6 @@ fun ReiMPTheme(
         if (useDynamicSystemColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching {
                 val dyn = dynamicDarkColorScheme(context)
-                // Keep PixelPlayer's crisp obsidian depth while preserving user's Material You accents
                 dyn.copy(
                     background = Color(0xFF0D0F16),
                     surface = Color(0xFF0D0F16),

@@ -1,5 +1,12 @@
 package com.reimp.music.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +63,7 @@ import com.reimp.music.model.LibraryTab
 import com.reimp.music.model.Track
 import com.reimp.music.model.UserPlaylist
 import com.reimp.music.ui.components.TrackRowItem
+import com.reimp.music.ui.components.bouncyClickable
 import com.reimp.music.ui.theme.ReiMPTheme
 
 /**
@@ -73,6 +81,7 @@ fun LibraryScreen(
     playlists: List<UserPlaylist>,
     recentTracks: List<Track>,
     currentTrackId: String?,
+    isPlaying: Boolean,
     offlineIds: Set<String>,
     onSelectTab: (LibraryTab) -> Unit,
     onScanLocalMusic: () -> Unit,
@@ -192,6 +201,7 @@ fun LibraryScreen(
                                     track = track,
                                     isCurrent = track.id == currentTrackId,
                                     isOffline = track.isOffline || track.id in offlineIds,
+                                    isPlaying = isPlaying,
                                     onPlay = { onPlayTrack(track, openedPlaylist.tracks) },
                                     onMoreClick = { onTrackMoreClick(track) },
                                     modifier = Modifier.weight(1f),
@@ -247,22 +257,29 @@ fun LibraryScreen(
         ) {
             items(LibraryTab.entries, key = { it.name }) { tab ->
                 val selected = tab == activeTab
+                val bg by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLowest,
+                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                    label = "libTabBg",
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                    label = "libTabFg",
+                )
+                val indicatorW by animateDpAsState(
+                    targetValue = if (selected) 26.dp else 0.dp,
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    label = "libIndW",
+                )
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLowest
-                        },
-                        contentColor = if (selected) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
+                        color = bg,
+                        contentColor = fg,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .clickable { onSelectTab(tab) },
+                            .bouncyClickable(pressedScale = 0.93f) { onSelectTab(tab) },
                     ) {
                         Text(
                             text = tab.label.uppercase(),
@@ -275,12 +292,10 @@ fun LibraryScreen(
                     Spacer(Modifier.height(6.dp))
                     Box(
                         modifier = Modifier
-                            .width(24.dp)
+                            .width(indicatorW)
                             .height(3.dp)
                             .clip(CircleShape)
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
-                            ),
+                            .background(MaterialTheme.colorScheme.primary),
                     )
                 }
             }
@@ -364,113 +379,124 @@ fun LibraryScreen(
                     )
                 }
 
-                when (activeTab) {
-                    LibraryTab.DOWNLOADS -> {
-                        if (isScanningOffline) {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                CircularWavyProgressIndicator()
+                AnimatedContent(
+                    targetState = activeTab,
+                    transitionSpec = {
+                        (fadeIn() + slideInVertically { it / 16 }).togetherWith(fadeOut())
+                    },
+                    label = "libContent",
+                ) { tab ->
+                    when (tab) {
+                        LibraryTab.DOWNLOADS -> {
+                            if (isScanningOffline) {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    CircularWavyProgressIndicator()
+                                }
+                            } else if (offlineTracks.isEmpty()) {
+                                EmptyLibraryState(
+                                    title = "No offline songs yet",
+                                    subtitle = "Download tracks via Mornye FLAC or YouTube Music, or tap the folder icon above to scan your phone.",
+                                )
+                            } else {
+                                TrackListContent(
+                                    tracks = offlineTracks,
+                                    currentTrackId = currentTrackId,
+                                    isPlaying = isPlaying,
+                                    offlineIds = offlineIds,
+                                    forceOfflineBadge = true,
+                                    onPlay = { t -> onPlayTrack(t, offlineTracks) },
+                                    onMore = onTrackMoreClick,
+                                )
                             }
-                        } else if (offlineTracks.isEmpty()) {
-                            EmptyLibraryState(
-                                title = "No offline songs yet",
-                                subtitle = "Download tracks via Mornye FLAC or YouTube Music, or tap the folder icon above to scan your phone.",
-                            )
-                        } else {
-                            TrackListContent(
-                                tracks = offlineTracks,
-                                currentTrackId = currentTrackId,
-                                offlineIds = offlineIds,
-                                forceOfflineBadge = true,
-                                onPlay = { t -> onPlayTrack(t, offlineTracks) },
-                                onMore = onTrackMoreClick,
-                            )
                         }
-                    }
 
-                    LibraryTab.FAVORITES -> {
-                        if (favorites.isEmpty()) {
-                            EmptyLibraryState(
-                                title = "No favorites yet",
-                                subtitle = "Heart your favorite tracks in the player or via ⋮ to collect them here.",
-                            )
-                        } else {
-                            TrackListContent(
-                                tracks = favorites,
-                                currentTrackId = currentTrackId,
-                                offlineIds = offlineIds,
-                                forceOfflineBadge = false,
-                                onPlay = { t -> onPlayTrack(t, favorites) },
-                                onMore = onTrackMoreClick,
-                            )
+                        LibraryTab.FAVORITES -> {
+                            if (favorites.isEmpty()) {
+                                EmptyLibraryState(
+                                    title = "No favorites yet",
+                                    subtitle = "Heart your favorite tracks in the player or via ⋮ to collect them here.",
+                                )
+                            } else {
+                                TrackListContent(
+                                    tracks = favorites,
+                                    currentTrackId = currentTrackId,
+                                    isPlaying = isPlaying,
+                                    offlineIds = offlineIds,
+                                    forceOfflineBadge = false,
+                                    onPlay = { t -> onPlayTrack(t, favorites) },
+                                    onMore = onTrackMoreClick,
+                                )
+                            }
                         }
-                    }
 
-                    LibraryTab.RECENT -> {
-                        if (recentTracks.isEmpty()) {
-                            EmptyLibraryState(
-                                title = "Nothing played yet",
-                                subtitle = "Tracks you stream or play offline will appear here.",
-                            )
-                        } else {
-                            TrackListContent(
-                                tracks = recentTracks,
-                                currentTrackId = currentTrackId,
-                                offlineIds = offlineIds,
-                                forceOfflineBadge = false,
-                                onPlay = { t -> onPlayTrack(t, recentTracks) },
-                                onMore = onTrackMoreClick,
-                            )
+                        LibraryTab.RECENT -> {
+                            if (recentTracks.isEmpty()) {
+                                EmptyLibraryState(
+                                    title = "Nothing played yet",
+                                    subtitle = "Tracks you stream or play offline will appear here.",
+                                )
+                            } else {
+                                TrackListContent(
+                                    tracks = recentTracks,
+                                    currentTrackId = currentTrackId,
+                                    isPlaying = isPlaying,
+                                    offlineIds = offlineIds,
+                                    forceOfflineBadge = false,
+                                    onPlay = { t -> onPlayTrack(t, recentTracks) },
+                                    onMore = onTrackMoreClick,
+                                )
+                            }
                         }
-                    }
 
-                    LibraryTab.PLAYLISTS -> {
-                        if (playlists.isEmpty()) {
-                            EmptyLibraryState(
-                                title = "No playlists yet",
-                                subtitle = "Tap New Playlist to organize both streaming and offline tracks.",
-                            )
-                        } else {
-                            LazyColumn(
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 175.dp),
-                            ) {
-                                items(playlists, key = { it.id }) { pl ->
-                                    Surface(
-                                        shape = RoundedCornerShape(20.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainer,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(20.dp))
-                                            .clickable { openPlaylistId = pl.id },
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.padding(12.dp),
+                        LibraryTab.PLAYLISTS -> {
+                            if (playlists.isEmpty()) {
+                                EmptyLibraryState(
+                                    title = "No playlists yet",
+                                    subtitle = "Tap New Playlist to organize both streaming and offline tracks.",
+                                )
+                            } else {
+                                LazyColumn(
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 175.dp),
+                                ) {
+                                    items(playlists, key = { it.id }) { pl ->
+                                        Surface(
+                                            shape = RoundedCornerShape(20.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainer,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(20.dp))
+                                                .bouncyClickable(pressedScale = 0.97f) { openPlaylistId = pl.id },
                                         ) {
-                                            Surface(
-                                                shape = RoundedCornerShape(14.dp),
-                                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                                modifier = Modifier.size(50.dp),
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(12.dp),
                                             ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        Icons.Rounded.QueueMusic,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                Surface(
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                                    modifier = Modifier.size(50.dp),
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            Icons.Rounded.QueueMusic,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(Modifier.width(14.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(pl.name, style = MaterialTheme.typography.titleMedium)
+                                                    Text(
+                                                        "${pl.tracks.size} tracks",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
                                                 }
-                                            }
-                                            Spacer(Modifier.width(14.dp))
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(pl.name, style = MaterialTheme.typography.titleMedium)
-                                                Text(
-                                                    "${pl.tracks.size} tracks",
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                            IconButton(onClick = { onDeletePlaylist(pl.id) }) {
-                                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete")
+                                                IconButton(onClick = { onDeletePlaylist(pl.id) }) {
+                                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete")
+                                                }
                                             }
                                         }
                                     }
@@ -518,6 +544,7 @@ fun LibraryScreen(
 private fun TrackListContent(
     tracks: List<Track>,
     currentTrackId: String?,
+    isPlaying: Boolean,
     offlineIds: Set<String>,
     forceOfflineBadge: Boolean,
     onPlay: (Track) -> Unit,
@@ -532,6 +559,7 @@ private fun TrackListContent(
                 track = track,
                 isCurrent = track.id == currentTrackId,
                 isOffline = forceOfflineBadge || track.isOffline || track.id in offlineIds,
+                isPlaying = isPlaying,
                 onPlay = { onPlay(track) },
                 onMoreClick = { onMore(track) },
             )
@@ -576,6 +604,7 @@ private fun LibraryScreenPreview() {
             playlists = listOf(UserPlaylist("p1", "Lossless Favorites", tracks)),
             recentTracks = tracks,
             currentTrackId = "1",
+            isPlaying = true,
             offlineIds = setOf("1", "2", "3"),
             onSelectTab = {},
             onScanLocalMusic = {},

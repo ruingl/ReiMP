@@ -62,6 +62,7 @@ fun TrackRowItem(
     track: Track,
     isCurrent: Boolean,
     isOffline: Boolean,
+    isPlaying: Boolean = false,
     onPlay: () -> Unit,
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -76,7 +77,7 @@ fun TrackRowItem(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onPlay),
+            .bouncyClickable(pressedScale = 0.97f, onClick = onPlay),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -128,13 +129,20 @@ fun TrackRowItem(
                 )
             }
             Spacer(Modifier.width(8.dp))
+            if (isCurrent) {
+                AnimatedEqualizerBars(
+                    isPlaying = isPlaying,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(end = 6.dp),
+                )
+            }
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .clickable(onClick = onMoreClick),
+                    .bouncyClickable(pressedScale = 0.88f, onClick = onMoreClick),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -164,7 +172,7 @@ fun TrackCardItem(
         modifier = modifier
             .width(146.dp)
             .clip(RoundedCornerShape(22.dp))
-            .clickable(onClick = onPlay),
+            .bouncyClickable(pressedScale = 0.95f, onClick = onPlay),
     ) {
         Box {
             ArtworkBox(

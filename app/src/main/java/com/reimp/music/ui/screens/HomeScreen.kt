@@ -1,5 +1,11 @@
 package com.reimp.music.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,12 +39,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.reimp.music.data.download.MusicDownloader
@@ -48,6 +56,7 @@ import com.reimp.music.model.Track
 import com.reimp.music.ui.components.ArtworkBox
 import com.reimp.music.ui.components.DownloadSourceDropdown
 import com.reimp.music.ui.components.TrackCardItem
+import com.reimp.music.ui.components.bouncyClickable
 import com.reimp.music.ui.theme.HeroMixTextStyle
 import com.reimp.music.ui.theme.ReiMPTheme
 
@@ -195,7 +204,7 @@ fun HomeScreen(
                         )
                     }
 
-                    // Iconic Giant Circular Pastel Play FAB
+                    // Iconic Giant Circular Pastel Play FAB with spring squish
                     Surface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primary,
@@ -204,7 +213,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .size(88.dp)
                             .clip(CircleShape)
-                            .clickable(enabled = heroPool.isNotEmpty()) {
+                            .bouncyClickable(enabled = heroPool.isNotEmpty(), pressedScale = 0.90f) {
                                 val shuffled = heroPool.shuffled()
                                 onPlayTrack(shuffled.first(), shuffled)
                             },
@@ -221,11 +230,22 @@ fun HomeScreen(
 
                 Spacer(Modifier.height(26.dp))
 
-                // Iconic PixelPlayer Geometric Collage (Diagonal Pill + 2 Satellite Discs)
+                // Iconic PixelPlayer Geometric Collage with gentle organic float
                 if (heroPool.isNotEmpty()) {
                     val centerTrack = heroPool.getOrNull(0)
                     val topLeftTrack = heroPool.getOrNull(1) ?: centerTrack
                     val bottomRightTrack = heroPool.getOrNull(2) ?: centerTrack
+
+                    val floatTransition = rememberInfiniteTransition(label = "heroFloat")
+                    val floatY by floatTransition.animateFloat(
+                        initialValue = -5f,
+                        targetValue = 5f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
+                            repeatMode = RepeatMode.Reverse,
+                        ),
+                        label = "floatY",
+                    )
 
                     Box(
                         contentAlignment = Alignment.Center,
@@ -241,9 +261,10 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .offset(x = 6.dp, y = 10.dp)
+                                    .graphicsLayer { translationY = floatY }
                                     .size(92.dp)
                                     .clip(CircleShape)
-                                    .clickable { onPlayTrack(topLeftTrack, heroPool) },
+                                    .bouncyClickable(pressedScale = 0.90f) { onPlayTrack(topLeftTrack, heroPool) },
                             )
                         }
 
@@ -254,8 +275,9 @@ fun HomeScreen(
                                 contentDescription = centerTrack.title,
                                 modifier = Modifier
                                     .size(240.dp)
+                                    .graphicsLayer { translationY = -floatY * 0.6f }
                                     .clip(DiagonalCapsuleShape)
-                                    .clickable { onPlayTrack(centerTrack, heroPool) },
+                                    .bouncyClickable(pressedScale = 0.94f) { onPlayTrack(centerTrack, heroPool) },
                             )
                         }
 
@@ -267,9 +289,10 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .offset(x = (-6).dp, y = (-8).dp)
+                                    .graphicsLayer { translationY = floatY * 0.9f }
                                     .size(90.dp)
                                     .clip(CircleShape)
-                                    .clickable { onPlayTrack(bottomRightTrack, heroPool) },
+                                    .bouncyClickable(pressedScale = 0.90f) { onPlayTrack(bottomRightTrack, heroPool) },
                             )
                         }
                     }
