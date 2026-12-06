@@ -1,18 +1,20 @@
 package com.reimp.music
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,27 +25,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Surface
@@ -58,20 +56,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
 import com.reimp.music.model.DownloadSource
 import com.reimp.music.model.DownloadState
+import com.reimp.music.model.LibraryTab
+import com.reimp.music.model.NavTab
+import com.reimp.music.model.SearchAlbum
+import com.reimp.music.model.SearchArtist
+import com.reimp.music.model.SearchFilter
 import com.reimp.music.model.Track
+import com.reimp.music.ui.ReiMPUiState
 import com.reimp.music.ui.ReiMPViewModel
+import com.reimp.music.ui.components.ArtworkBox
 import com.reimp.music.ui.components.DownloadSourceDropdown
+import com.reimp.music.ui.components.PlaylistPickerDialog
+import com.reimp.music.ui.screens.HomeScreen
+import com.reimp.music.ui.screens.LibraryScreen
 import com.reimp.music.ui.screens.NowPlayingSheet
+import com.reimp.music.ui.screens.SearchScreen
 import com.reimp.music.ui.theme.ReiMPTheme
 
 class MainActivity : ComponentActivity() {
@@ -80,102 +85,118 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val vm: ReiMPViewModel = viewModel()
-            val currentTrack by vm.currentTrack.collectAsState()
-
-            ReiMPTheme(artworkUrl = currentTrack?.artworkUrl) {
-                ReiMPApp(vm)
-            }
+            ReiMPRoute(vm = vm)
         }
     }
 }
 
 @Composable
-private fun ReiMPApp(vm: ReiMPViewModel) {
-    val homeShelves by vm.homeShelves.collectAsState()
-    val isLoadingHome by vm.isLoadingHome.collectAsState()
-    val searchQuery by vm.searchQuery.collectAsState()
-    val searchResults by vm.searchResults.collectAsState()
-    val isSearching by vm.isSearching.collectAsState()
-    val currentTrack by vm.currentTrack.collectAsState()
-    val queue by vm.queue.collectAsState()
-    val isPlaying by vm.isPlaying.collectAsState()
-    val isBuffering by vm.isBuffering.collectAsState()
-    val positionMs by vm.positionMs.collectAsState()
-    val durationMs by vm.durationMs.collectAsState()
-    val lyrics by vm.lyrics.collectAsState()
-    val isLoadingLyrics by vm.isLoadingLyrics.collectAsState()
-    val downloadSource by vm.downloadSource.collectAsState()
-    val customMornyeUrl by vm.customMornyeUrl.collectAsState()
-    val downloadState by vm.downloadState.collectAsState()
+private fun ReiMPRoute(vm: ReiMPViewModel) {
+    val state by vm.uiState.collectAsState()
 
-    var showNowPlaying by remember { mutableStateOf(false) }
-    val focusManager = LocalFocusManager.current
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) {
+        vm.refreshOfflineLibrary()
+    }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            bottomBar = {
-                Column(modifier = Modifier.navigationBarsPadding()) {
-                    // Download Status Banner
-                    when (val ds = downloadState) {
-                        is DownloadState.Downloading -> {
-                            Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                                shape = RoundedCornerShape(16.dp),
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text(
-                                        "Downloading ${ds.trackTitle} via ${ds.source.label}...",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                                }
-                            }
-                        }
-                        is DownloadState.Success -> {
-                            Snackbar(
-                                modifier = Modifier.padding(12.dp),
-                                action = {
-                                    TextButton(onClick = vm::clearDownloadState) { Text("OK") }
-                                },
-                            ) { Text(ds.message) }
-                        }
-                        is DownloadState.Error -> {
-                            Snackbar(
-                                modifier = Modifier.padding(12.dp),
-                                action = {
-                                    Row {
-                                        if (ds.track != null) {
-                                            TextButton(
-                                                onClick = { vm.downloadTrack(ds.track, DownloadSource.YOUTUBE_MUSIC) },
-                                            ) { Text("Use YTM") }
-                                        }
-                                        TextButton(onClick = vm::clearDownloadState) { Text("Dismiss") }
-                                    }
-                                },
-                            ) { Text(ds.message, maxLines = 3) }
-                        }
-                        DownloadState.Idle -> Unit
-                    }
+    val requestScanLocal: () -> Unit = {
+        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        audioPermissionLauncher.launch(perm)
+    }
 
-                    // Expressive Mini Player
-                    currentTrack?.let { track ->
-                        MiniPlayerBar(
-                            track = track,
-                            isPlaying = isPlaying,
-                            progress = (positionMs.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f),
-                            onTogglePlayPause = vm::togglePlayPause,
-                            onDownload = { vm.downloadTrack(track) },
-                            onClick = { showNowPlaying = true },
-                        )
-                    }
+    ReiMPTheme(artworkUrl = state.currentTrack?.artworkUrl) {
+        ReiMPShell(
+            state = state,
+            onSelectTab = vm::selectTab,
+            onSelectLibraryTab = vm::selectLibraryTab,
+            onRetryHome = vm::loadHome,
+            onScanLocalMusic = requestScanLocal,
+            onSearchQueryChange = vm::updateSearchQuery,
+            onSearchSubmit = { q -> vm.executeSearch(q, state.searchFilter) },
+            onSearchFilterSelect = vm::selectSearchFilter,
+            onClearSearchHistory = vm::clearSearchHistory,
+            onOpenAlbum = { album -> vm.openBrowseCollection(album.title, album.browseId) },
+            onOpenArtist = { artist -> vm.openBrowseCollection(artist.name, artist.browseId) },
+            onCloseBrowse = vm::closeBrowseCollection,
+            onPlayTrack = { track, queue -> vm.playTrack(track, customQueue = queue) },
+            onShufflePlay = { list ->
+                if (list.isNotEmpty()) {
+                    val shuffled = list.shuffled()
+                    vm.playTrack(shuffled.first(), customQueue = shuffled, fetchUpNext = false)
                 }
             },
+            onTogglePlayPause = vm::togglePlayPause,
+            onSeekTo = vm::seekTo,
+            onNext = vm::playNext,
+            onPrevious = vm::playPrevious,
+            onToggleShuffle = vm::toggleShuffle,
+            onToggleRepeatOne = vm::toggleRepeatOne,
+            onToggleFavorite = vm::toggleFavorite,
+            onCreatePlaylist = { name, initial -> vm.createPlaylist(name, initial) },
+            onAddTrackToPlaylist = vm::addTrackToPlaylist,
+            onRemoveTrackFromPlaylist = vm::removeTrackFromPlaylist,
+            onDeletePlaylist = vm::deletePlaylist,
+            onSelectDownloadSource = vm::setDownloadSource,
+            onMornyeApiUrlChange = vm::setMornyeApiUrl,
+            onResetMornyeApiUrl = vm::resetMornyeApiUrl,
+            onDownloadTrack = { track, override -> vm.downloadTrack(track, override) },
+            onClearDownloadState = vm::clearDownloadState,
+            onRetryCurrentTrack = {
+                state.currentTrack?.let { vm.playTrack(it, fetchUpNext = false, forceRefresh = true) }
+            },
+            onClearPlaybackError = vm::clearPlaybackError,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ReiMPShell(
+    state: ReiMPUiState,
+    onSelectTab: (NavTab) -> Unit,
+    onSelectLibraryTab: (LibraryTab) -> Unit,
+    onRetryHome: () -> Unit,
+    onScanLocalMusic: () -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onSearchSubmit: (String) -> Unit,
+    onSearchFilterSelect: (SearchFilter) -> Unit,
+    onClearSearchHistory: () -> Unit,
+    onOpenAlbum: (SearchAlbum) -> Unit,
+    onOpenArtist: (SearchArtist) -> Unit,
+    onCloseBrowse: () -> Unit,
+    onPlayTrack: (Track, List<Track>?) -> Unit,
+    onShufflePlay: (List<Track>) -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onToggleRepeatOne: () -> Unit,
+    onToggleFavorite: (Track) -> Unit,
+    onCreatePlaylist: (String, Track?) -> Unit,
+    onAddTrackToPlaylist: (String, Track) -> Unit,
+    onRemoveTrackFromPlaylist: (String, String) -> Unit,
+    onDeletePlaylist: (String) -> Unit,
+    onSelectDownloadSource: (DownloadSource) -> Unit,
+    onMornyeApiUrlChange: (String) -> Unit,
+    onResetMornyeApiUrl: () -> Unit,
+    onDownloadTrack: (Track, DownloadSource?) -> Unit,
+    onClearDownloadState: () -> Unit,
+    onRetryCurrentTrack: () -> Unit,
+    onClearPlaybackError: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showNowPlaying by remember { mutableStateOf(false) }
+    var playlistPickerTrack by remember { mutableStateOf<Track?>(null) }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
         ) { innerPadding ->
             Column(
                 modifier = Modifier
@@ -184,13 +205,13 @@ private fun ReiMPApp(vm: ReiMPViewModel) {
                     .padding(innerPadding)
                     .padding(horizontal = 16.dp),
             ) {
-                // ReiMP Expressive Header + Download Source Dropdown
+                // Expressive ReiMP Top App Bar
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = 10.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
@@ -210,7 +231,7 @@ private fun ReiMPApp(vm: ReiMPViewModel) {
                         Column {
                             Text("ReiMP", style = MaterialTheme.typography.titleLarge)
                             Text(
-                                "Stream: YouTube Music",
+                                text = "Stream: YouTube Music",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -218,86 +239,203 @@ private fun ReiMPApp(vm: ReiMPViewModel) {
                     }
 
                     DownloadSourceDropdown(
-                        selected = downloadSource,
-                        customMornyeUrl = customMornyeUrl,
-                        onSelect = vm::setDownloadSource,
-                        onCustomMornyeUrlChange = vm::setCustomMornyeUrl,
+                        selected = state.downloadSource,
+                        mornyeApiUrl = state.mornyeApiUrl,
+                        onSelect = onSelectDownloadSource,
+                        onMornyeApiUrlChange = onMornyeApiUrlChange,
+                        onResetMornyeApiUrl = onResetMornyeApiUrl,
                     )
                 }
 
-                // Expressive Pill Search Bar
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = vm::updateSearchQuery,
-                    placeholder = { Text("Search YouTube Music songs, artists...") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { vm.updateSearchQuery("") }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Clear")
-                            }
+                // Active Tab Content
+                when (state.activeTab) {
+                    NavTab.HOME -> HomeScreen(
+                        shelves = state.homeShelves,
+                        recentTracks = state.recentTracks,
+                        offlineTracks = state.offlineTracks,
+                        offlineIds = state.offlineIds,
+                        isLoading = state.isLoadingHome,
+                        errorMessage = state.homeError,
+                        onPlayTrack = onPlayTrack,
+                        onDownloadTrack = { onDownloadTrack(it, null) },
+                        onOpenOfflineLibrary = {
+                            onSelectLibraryTab(LibraryTab.DOWNLOADS)
+                            onSelectTab(NavTab.LIBRARY)
+                        },
+                        onRetry = onRetryHome,
+                    )
+
+                    NavTab.SEARCH -> SearchScreen(
+                        query = state.searchQuery,
+                        activeFilter = state.searchFilter,
+                        suggestions = state.searchSuggestions,
+                        searchHistory = state.searchHistory,
+                        results = state.searchResults,
+                        isSearching = state.isSearching,
+                        browseTitle = state.browseTitle,
+                        browseTracks = state.browseTracks,
+                        isLoadingBrowse = state.isLoadingBrowse,
+                        currentTrackId = state.currentTrack?.id,
+                        favoriteIds = state.favoriteIds,
+                        offlineIds = state.offlineIds,
+                        onQueryChange = onSearchQueryChange,
+                        onSearchSubmit = onSearchSubmit,
+                        onFilterSelect = onSearchFilterSelect,
+                        onClearHistory = onClearSearchHistory,
+                        onOpenAlbum = onOpenAlbum,
+                        onOpenArtist = onOpenArtist,
+                        onCloseBrowse = onCloseBrowse,
+                        onPlayTrack = onPlayTrack,
+                        onToggleFavorite = onToggleFavorite,
+                        onAddToPlaylist = { playlistPickerTrack = it },
+                        onDownloadTrack = { onDownloadTrack(it, null) },
+                    )
+
+                    NavTab.LIBRARY -> LibraryScreen(
+                        activeTab = state.activeLibraryTab,
+                        offlineTracks = state.offlineTracks,
+                        isScanningOffline = state.isScanningOffline,
+                        favorites = state.favorites,
+                        playlists = state.playlists,
+                        recentTracks = state.recentTracks,
+                        currentTrackId = state.currentTrack?.id,
+                        favoriteIds = state.favoriteIds,
+                        offlineIds = state.offlineIds,
+                        onSelectTab = onSelectLibraryTab,
+                        onScanLocalMusic = onScanLocalMusic,
+                        onCreatePlaylist = { name -> onCreatePlaylist(name, null) },
+                        onDeletePlaylist = onDeletePlaylist,
+                        onRemoveFromPlaylist = onRemoveTrackFromPlaylist,
+                        onPlayTrack = onPlayTrack,
+                        onShufflePlay = onShufflePlay,
+                        onToggleFavorite = onToggleFavorite,
+                        onAddToPlaylist = { playlistPickerTrack = it },
+                        onDownloadTrack = { onDownloadTrack(it, null) },
+                    )
+                }
+            }
+        }
+
+        // Bottom Dock: Snackbars + Expressive Mini Player + HorizontalFloatingToolbar Navigation
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = 10.dp),
+        ) {
+            // Playback Error Snackbar
+            state.playbackError?.let { err ->
+                Snackbar(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                    action = {
+                        Row {
+                            TextButton(onClick = onRetryCurrentTrack) { Text("Retry") }
+                            TextButton(onClick = onClearPlaybackError) { Text("Dismiss") }
                         }
                     },
-                    singleLine = true,
-                    shape = RoundedCornerShape(999.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(
-                        onSearch = {
-                            focusManager.clearFocus()
-                            vm.search(songsOnly = true)
-                        },
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                ) {
+                    Text(err, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
 
-                Spacer(Modifier.height(14.dp))
-
-                if (isSearching || (isLoadingHome && searchResults.isEmpty())) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                } else if (searchResults.isNotEmpty()) {
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 24.dp),
+            // Download Status Feedback
+            when (val ds = state.downloadState) {
+                is DownloadState.Downloading -> {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 4.dp),
                     ) {
-                        items(searchResults, key = { it.id }) { track ->
-                            TrackRowItem(
-                                track = track,
-                                isCurrent = track.id == currentTrack?.id,
-                                onPlay = { vm.playTrack(track) },
-                                onDownload = { vm.downloadTrack(track) },
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(
+                                text = "Downloading ${ds.trackTitle} via ${ds.source.label}...",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                            Spacer(Modifier.height(6.dp))
+                            LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
                         }
                     }
-                } else {
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
-                        contentPadding = PaddingValues(bottom = 24.dp),
-                    ) {
-                        items(homeShelves, key = { it.title }) { shelf ->
-                            Column {
-                                Text(
-                                    text = shelf.title,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    modifier = Modifier.padding(bottom = 10.dp),
-                                )
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    items(shelf.tracks, key = { it.id }) { track ->
-                                        TrackCardItem(
-                                            track = track,
-                                            onPlay = { vm.playTrack(track) },
-                                            onDownload = { vm.downloadTrack(track) },
-                                        )
-                                    }
+                }
+                is DownloadState.Success -> {
+                    Snackbar(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                        action = { TextButton(onClick = onClearDownloadState) { Text("OK") } },
+                    ) { Text(ds.message, maxLines = 2) }
+                }
+                is DownloadState.Error -> {
+                    Snackbar(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                        action = {
+                            Row {
+                                if (ds.track != null) {
+                                    TextButton(
+                                        onClick = { onDownloadTrack(ds.track, DownloadSource.YOUTUBE_MUSIC) },
+                                    ) { Text("Use YTM") }
                                 }
+                                TextButton(onClick = onClearDownloadState) { Text("Dismiss") }
                             }
+                        },
+                    ) { Text(ds.message, maxLines = 3) }
+                }
+                DownloadState.Idle -> Unit
+            }
+
+            // Persistent Mini Player
+            state.currentTrack?.let { track ->
+                MiniPlayerBar(
+                    track = track,
+                    isPlaying = state.isPlaying,
+                    isBuffering = state.isBuffering,
+                    progress = (state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f),
+                    onTogglePlayPause = onTogglePlayPause,
+                    onDownload = { onDownloadTrack(track, null) },
+                    onClick = { showNowPlaying = true },
+                )
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            // Material 3 Expressive HorizontalFloatingToolbar Navigation
+            HorizontalFloatingToolbar(
+                expanded = true,
+            ) {
+                NavTab.entries.forEach { tab ->
+                    val selected = tab == state.activeTab
+                    val icon = when (tab) {
+                        NavTab.HOME -> Icons.Rounded.Home
+                        NavTab.SEARCH -> Icons.Rounded.Search
+                        NavTab.LIBRARY -> Icons.Rounded.LibraryMusic
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0f)
+                        },
+                        contentColor = if (selected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { onSelectTab(tab) },
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        ) {
+                            Icon(icon, contentDescription = tab.label, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(tab.label, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -306,151 +444,62 @@ private fun ReiMPApp(vm: ReiMPViewModel) {
 
         // Full-Screen Expressive Now Playing Sheet
         AnimatedVisibility(
-            visible = showNowPlaying && currentTrack != null,
+            visible = showNowPlaying && state.currentTrack != null,
             enter = slideInVertically(initialOffsetY = { it }),
             exit = slideOutVertically(targetOffsetY = { it }),
         ) {
-            currentTrack?.let { track ->
+            state.currentTrack?.let { track ->
                 NowPlayingSheet(
                     track = track,
-                    queue = queue,
-                    isPlaying = isPlaying,
-                    isBuffering = isBuffering,
-                    positionMs = positionMs,
-                    durationMs = durationMs,
-                    lyrics = lyrics,
-                    isLoadingLyrics = isLoadingLyrics,
-                    downloadSource = downloadSource,
-                    customMornyeUrl = customMornyeUrl,
-                    onSelectDownloadSource = vm::setDownloadSource,
-                    onCustomMornyeUrlChange = vm::setCustomMornyeUrl,
-                    onDownloadClick = vm::downloadTrack,
-                    onTogglePlayPause = vm::togglePlayPause,
-                    onSeekTo = vm::seekTo,
-                    onNext = vm::playNext,
-                    onPrevious = vm::playPrevious,
-                    onPlayQueueTrack = { qTrack -> vm.playTrack(qTrack, fetchUpNext = false) },
+                    queue = state.queue,
+                    isPlaying = state.isPlaying,
+                    isBuffering = state.isBuffering,
+                    isFavorite = track.id in state.favoriteIds,
+                    shuffleEnabled = state.shuffleEnabled,
+                    repeatOneEnabled = state.repeatOneEnabled,
+                    positionMs = state.positionMs,
+                    durationMs = state.durationMs,
+                    lyrics = state.lyrics,
+                    isLoadingLyrics = state.isLoadingLyrics,
+                    downloadSource = state.downloadSource,
+                    mornyeApiUrl = state.mornyeApiUrl,
+                    onSelectDownloadSource = onSelectDownloadSource,
+                    onMornyeApiUrlChange = onMornyeApiUrlChange,
+                    onResetMornyeApiUrl = onResetMornyeApiUrl,
+                    onDownloadClick = { onDownloadTrack(it, null) },
+                    onToggleFavorite = onToggleFavorite,
+                    onAddToPlaylist = { playlistPickerTrack = it },
+                    onToggleShuffle = onToggleShuffle,
+                    onToggleRepeatOne = onToggleRepeatOne,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onSeekTo = onSeekTo,
+                    onNext = onNext,
+                    onPrevious = onPrevious,
+                    onPlayQueueTrack = { qTrack -> onPlayTrack(qTrack, state.queue) },
                     onDismiss = { showNowPlaying = false },
                 )
             }
         }
-    }
-}
 
-@Composable
-private fun TrackCardItem(
-    track: Track,
-    onPlay: () -> Unit,
-    onDownload: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier
-            .width(156.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .clickable(onClick = onPlay),
-    ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Box {
-                AsyncImage(
-                    model = track.artworkUrl,
-                    contentDescription = track.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(136.dp)
-                        .clip(RoundedCornerShape(18.dp)),
-                )
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(onClick = onDownload),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Download, contentDescription = "Download", modifier = Modifier.size(17.dp))
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = track.title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = track.artist,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        // Add-to-Playlist Dialog
+        playlistPickerTrack?.let { target ->
+            PlaylistPickerDialog(
+                track = target,
+                playlists = state.playlists,
+                onDismiss = { playlistPickerTrack = null },
+                onSelectPlaylist = { plId -> onAddTrackToPlaylist(plId, target) },
+                onCreatePlaylist = { name -> onCreatePlaylist(name, target) },
             )
         }
     }
 }
 
-@Composable
-private fun TrackRowItem(
-    track: Track,
-    isCurrent: Boolean,
-    onPlay: () -> Unit,
-    onDownload: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-        else MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onPlay),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(10.dp),
-        ) {
-            AsyncImage(
-                model = track.artworkThumbUrl.ifBlank { track.artworkUrl },
-                contentDescription = track.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(54.dp)
-                    .clip(RoundedCornerShape(14.dp)),
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = track.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${track.artist} • ${track.durationText}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            IconButton(onClick = onDownload) {
-                Icon(Icons.Rounded.Download, contentDescription = "Download")
-            }
-        }
-    }
-}
-
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MiniPlayerBar(
     track: Track,
     isPlaying: Boolean,
+    isBuffering: Boolean,
     progress: Float,
     onTogglePlayPause: () -> Unit,
     onDownload: () -> Unit,
@@ -459,22 +508,22 @@ private fun MiniPlayerBar(
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 6.dp,
+        tonalElevation = 8.dp,
+        shadowElevation = 6.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 14.dp)
             .clip(RoundedCornerShape(24.dp))
             .clickable(onClick = onClick),
     ) {
         Column {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
             ) {
-                AsyncImage(
-                    model = track.artworkThumbUrl.ifBlank { track.artworkUrl },
+                ArtworkBox(
+                    url = track.artworkThumbUrl.ifBlank { track.artworkUrl },
                     contentDescription = track.title,
-                    contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(46.dp)
                         .clip(RoundedCornerShape(14.dp)),
@@ -488,7 +537,7 @@ private fun MiniPlayerBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = track.artist,
+                        text = if (track.isOffline) "${track.artist} • Offline" else track.artist,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -502,19 +551,74 @@ private fun MiniPlayerBar(
                     onClick = onTogglePlayPause,
                     shape = RoundedCornerShape(16.dp),
                 ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = "Play/Pause",
-                    )
+                    if (isBuffering) {
+                        CircularWavyProgressIndicator(
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = "Play/Pause",
+                        )
+                    }
                 }
             }
-            LinearProgressIndicator(
+            LinearWavyProgressIndicator(
                 progress = { progress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(3.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 4.dp),
             )
         }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF121016)
+@Composable
+private fun ReiMPShellPreview() {
+    val sampleTrack = Track("1", "Midnight City", "M83", durationSec = 243, durationText = "4:03")
+    ReiMPTheme {
+        ReiMPShell(
+            state = ReiMPUiState(
+                isLoadingHome = false,
+                currentTrack = sampleTrack,
+                isPlaying = true,
+                positionMs = 80_000L,
+                durationMs = 243_000L,
+            ),
+            onSelectTab = {},
+            onSelectLibraryTab = {},
+            onRetryHome = {},
+            onScanLocalMusic = {},
+            onSearchQueryChange = {},
+            onSearchSubmit = {},
+            onSearchFilterSelect = {},
+            onClearSearchHistory = {},
+            onOpenAlbum = {},
+            onOpenArtist = {},
+            onCloseBrowse = {},
+            onPlayTrack = { _, _ -> },
+            onShufflePlay = {},
+            onTogglePlayPause = {},
+            onSeekTo = {},
+            onNext = {},
+            onPrevious = {},
+            onToggleShuffle = {},
+            onToggleRepeatOne = {},
+            onToggleFavorite = {},
+            onCreatePlaylist = { _, _ -> },
+            onAddTrackToPlaylist = { _, _ -> },
+            onRemoveTrackFromPlaylist = { _, _ -> },
+            onDeletePlaylist = {},
+            onSelectDownloadSource = {},
+            onMornyeApiUrlChange = {},
+            onResetMornyeApiUrl = {},
+            onDownloadTrack = { _, _ -> },
+            onClearDownloadState = {},
+            onRetryCurrentTrack = {},
+            onClearPlaybackError = {},
+        )
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,10 +26,11 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * Material 3 Expressive wavy progress slider:
- * animates an organic sine wave on the elapsed portion while playing,
- * and flattens smoothly when paused.
+ * Material 3 Expressive wavy playback seekbar:
+ * animates a continuous sine wave on the elapsed portion while playing,
+ * and flattens with MaterialTheme.motionScheme.defaultEffectsSpec() when paused.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WavySeekBar(
     progress: Float,
@@ -42,7 +44,7 @@ fun WavySeekBar(
 
     val waveAmplitude by animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0f,
-        animationSpec = tween(350),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "waveAmp",
     )
 
@@ -58,7 +60,7 @@ fun WavySeekBar(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(34.dp)
+            .height(36.dp)
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     val frac = (offset.x / size.width).coerceIn(0f, 1f)
@@ -77,7 +79,6 @@ fun WavySeekBar(
         val activeEndX = size.width * clamped
         val strokePx = 4.dp.toPx()
 
-        // Remaining flat track
         if (activeEndX < size.width) {
             drawLine(
                 color = trackColor,
@@ -88,7 +89,6 @@ fun WavySeekBar(
             )
         }
 
-        // Elapsed wavy path
         if (activeEndX > 0f) {
             val path = Path()
             val amp = 4.5.dp.toPx() * waveAmplitude
@@ -108,7 +108,6 @@ fun WavySeekBar(
             )
         }
 
-        // Expressive pill thumb
         drawCircle(
             color = activeColor,
             radius = 7.dp.toPx(),

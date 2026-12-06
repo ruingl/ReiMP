@@ -1,7 +1,6 @@
 package com.reimp.music.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +13,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reimp.music.model.LyricsResult
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LyricsPanel(
     lyrics: LyricsResult?,
@@ -39,7 +40,7 @@ fun LyricsPanel(
 ) {
     if (isLoading) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            CircularWavyProgressIndicator(color = MaterialTheme.colorScheme.primary)
         }
         return
     }
@@ -97,7 +98,7 @@ fun LyricsPanel(
                         idx < activeIndex -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
                         else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                     },
-                    animationSpec = tween(250),
+                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                     label = "lyricColor",
                 )
 

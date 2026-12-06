@@ -6,7 +6,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -31,7 +33,7 @@ import coil.request.SuccessResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val DefaultDarkScheme = darkColorScheme(
+val DefaultDarkScheme = darkColorScheme(
     primary = Color(0xFFD0BCFF),
     onPrimary = Color(0xFF381E72),
     primaryContainer = Color(0xFF4F378B),
@@ -60,19 +62,22 @@ private val DefaultDarkScheme = darkColorScheme(
 private val ExpressiveShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
     small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(20.dp),
+    medium = RoundedCornerShape(22.dp),
     large = RoundedCornerShape(28.dp),
     extraLarge = RoundedCornerShape(36.dp),
 )
 
 private val ExpressiveTypography = Typography(
     displaySmall = TextStyle(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp),
-    headlineMedium = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
-    titleLarge = TextStyle(fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold),
-    titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+    headlineMedium = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp),
+    headlineSmall = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
+    titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold),
+    titleMedium = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
     bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal),
     bodyMedium = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal),
-    labelLarge = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold),
+    labelLarge = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold),
+    labelMedium = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
+    labelSmall = TextStyle(fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold),
 )
 
 private suspend fun extractSchemeFromArtwork(context: Context, artworkUrl: String): ColorScheme =
@@ -124,19 +129,24 @@ private suspend fun extractSchemeFromArtwork(context: Context, artworkUrl: Strin
         }
     }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ReiMPTheme(
-    artworkUrl: String?,
+    artworkUrl: String? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     var targetScheme by remember { mutableStateOf(DefaultDarkScheme) }
 
     LaunchedEffect(artworkUrl) {
-        targetScheme = extractSchemeFromArtwork(context, artworkUrl.orEmpty())
+        if (!artworkUrl.isNullOrBlank()) {
+            targetScheme = extractSchemeFromArtwork(context, artworkUrl)
+        } else {
+            targetScheme = DefaultDarkScheme
+        }
     }
 
-    val animSpec = tween<Color>(durationMillis = 550)
+    val animSpec = tween<Color>(durationMillis = 500)
     val primary by animateColorAsState(targetScheme.primary, animSpec, label = "primary")
     val primaryContainer by animateColorAsState(targetScheme.primaryContainer, animSpec, label = "primaryContainer")
     val background by animateColorAsState(targetScheme.background, animSpec, label = "background")
@@ -152,8 +162,9 @@ fun ReiMPTheme(
         surfaceContainerHigh = surfaceContainerHigh,
     )
 
-    MaterialTheme(
+    MaterialExpressiveTheme(
         colorScheme = animatedScheme,
+        motionScheme = MotionScheme.expressive(),
         shapes = ExpressiveShapes,
         typography = ExpressiveTypography,
         content = content,

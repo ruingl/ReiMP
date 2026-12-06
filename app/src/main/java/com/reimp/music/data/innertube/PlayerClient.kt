@@ -1,6 +1,8 @@
 package com.reimp.music.data.innertube
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 import java.util.Locale
 
 /**
@@ -70,16 +72,33 @@ data class PlayerClient(
             origin = YOUTUBE_ORIGIN,
         )
 
+        val TVHTML5 = PlayerClient(
+            clientName = "TVHTML5",
+            clientVersion = "7.20260707.07.00",
+            userAgent = "Mozilla/5.0(SMART-TV; Linux; Tizen 4.0.0.2) AppleWebkit/605.1.15 " +
+                "(KHTML, like Gecko) SamsungBrowser/9.2 TV Safari/605.1.15",
+            origin = YOUTUBE_ORIGIN,
+        )
+
         fun forStreamUrl(url: String): PlayerClient {
             val parsed = url.toHttpUrlOrNull() ?: return IOS
             val name = parsed.queryParameter("c")?.uppercase(Locale.ROOT) ?: return IOS
+            val version = parsed.queryParameter("cver")
             return when {
                 name.startsWith("IOS") -> IOS
                 name == "ANDROID_VR" -> ANDROID_VR
                 name == "ANDROID_MUSIC" -> ANDROID_MUSIC
                 name.startsWith("ANDROID") -> ANDROID
+                name.startsWith("TVHTML5") -> TVHTML5
                 name == "WEB_REMIX" -> WEB_REMIX
                 name.startsWith("WEB") || name == "MWEB" -> WEB
+                name == "VISIONOS" -> runCatching {
+                    PlayerClient(
+                        clientName = "VISIONOS",
+                        clientVersion = version ?: "1.02",
+                        userAgent = YoutubeParsingHelper.getVisionOsUserAgent(NewPipe.getPreferredLocalization()),
+                    )
+                }.getOrDefault(IOS)
                 else -> IOS
             }
         }

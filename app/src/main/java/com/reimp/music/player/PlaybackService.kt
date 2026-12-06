@@ -4,6 +4,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -20,21 +21,27 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
-        // Inject client-matched User-Agent / Origin / Referer headers for googlevideo.com
+        // Inject client-matched User-Agent / Origin / Referer headers for googlevideo.com streams
         val streamClient = InnertubeService.httpClient.newBuilder()
             .addInterceptor(
                 Interceptor { chain ->
                     val original = chain.request()
                     val urlStr = original.url.toString()
-                    val client = PlayerClient.forStreamUrl(urlStr)
                     val builder = original.newBuilder()
-                    client.mediaHeaders().forEach { (k, v) -> builder.header(k, v) }
+                    if (urlStr.contains("googlevideo.com", ignoreCase = true)) {
+                        val client = PlayerClient.forStreamUrl(urlStr)
+                        client.mediaHeaders().forEach { (k, v) -> builder.header(k, v) }
+                    }
                     chain.proceed(builder.build())
                 },
             )
             .build()
 
-        val dataSourceFactory = OkHttpDataSource.Factory(streamClient)
+        // DefaultDataSource wraps OkHttpDataSource so BOTH online YouTube Music streams
+        // AND local offline content:// / file:// audio files play seamlessly!
+        val httpFactory = OkHttpDataSource.Factory(streamClient)
+        val dataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
+
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setAudioAttributes(
